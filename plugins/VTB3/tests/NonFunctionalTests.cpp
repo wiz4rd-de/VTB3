@@ -50,18 +50,29 @@ juce::AudioBuffer<float> renderNoteThenSilence(VTB3AudioProcessor& processor)
 }
 } // namespace
 
+namespace
+{
+void* volatile allocationSink = nullptr;
+}
+
 TEST_CASE("VTB3: the allocation counter counts only while enabled", "[support]")
 {
+    // Explicit calls of the allocation functions: a new-expression whose result does not escape may be
+    // elided by the compiler (C++14 [expr.new]), which Clang and newer GCC do, so it cannot test the counter.
     resetAllocationCount();
     {
         const AllocationCountingScope scope;
-        auto p = std::make_unique<int>(3);
-        auto q = std::make_unique<double[]>(4);
-        CHECK(*p == 3);
-        q[0] = 1.0;
+        void* p = ::operator new(sizeof(int));
+        void* q = ::operator new[](4 * sizeof(double));
+        allocationSink = p;
+        allocationSink = q;
+        ::operator delete(p);
+        ::operator delete[](q);
     }
     CHECK(allocationCount() == 2);
-    auto r = std::make_unique<int>(4);
+    void* r = ::operator new(sizeof(int));
+    allocationSink = r;
+    ::operator delete(r);
     CHECK(allocationCount() == 2);
     resetAllocationCount();
 }
